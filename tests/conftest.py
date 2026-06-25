@@ -1,76 +1,113 @@
-"""Root conftest — sdílené fixtures pro celý projekt.
+"""
+Shared pytest fixtures for the security test suite.
 
-Obsahuje browser setup, Allure environment properties
-a společné utility pro UI i API testy.
+Provides HTTP clients, authentication tokens, and test user management
+used across both API and UI test modules.
 """
 
-import allure
+from __future__ import annotations
+
+import os
+from typing import Generator
+
+import httpx
 import pytest
-from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
+from dotenv import load_dotenv
 
-from config.settings import settings
-from utils.logger import setup_logger
+from config.settings import get_settings
+from utils.helpers import create_test_user, get_auth_token, auth_headers
 
-logger = setup_logger(__name__)
+load_dotenv()
+
+settings = get_settings()
+BASE_URL = settings.base_url
+
+
+# ---------------------------------------------------------------------------
+# Session-level health checks
+# ---------------------------------------------------------------------------
+
+
+def _wait_for_juice_shop(url: str, retries: int = 10, delay: float = 2.0) -> None:
+    """Block until Juice Shop responds or raise after *retries* attempts."""
+    import time
+
+    for attempt in range(1, retries + 1):
+        try:
+            resp = httpx.get(f"{url}/rest/admin/application-version", timeout=5.0)
+            if resp.status_code == 200:
+                return
+        except httpx.ConnectError:
+            pass
+        if attempt < retries:
+            time.sleep(delay)
+    pytest.exit(
+        f"Juice Shop is not reachable at {url} after {retries} attempts. "
+        "Start it with: docker compose up juice-shop -d",
+        returncode=1,
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Run once before the entire test session — verify services are up."""
+    if config.option.collectonly:
+        return
+    _wait_for_juice_shop(BASE_URL)
+
+
+# ---------------------------------------------------------------------------
+# HTTP client fixtures
+# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="session")
-def playwright_instance() -> Playwright:
-    """Spustí Playwright — session scope (1x za celý test run)."""
-    with sync_playwright() as pw:
-        yield pw
+def base_url() -> str:
+    """Base URL of the Juice Shop instance."""
+    return BASE_URL
 
 
 @pytest.fixture(scope="session")
-def browser_type(playwright_instance: Playwright) -> BrowserType:
-    """Vrátí BrowserType podle konfigurace (chromium/firefox/webkit)."""
-    browser_name = settings.BROWSER.lower()
-    logger.info("Browser: %s (headless=%s)", browser_name, settings.HEADLESS)
-    return getattr(playwright_instance, browser_name)
-
-
-@pytest.fixture(scope="session")
-def browser(browser_type: BrowserType) -> Browser:
-    """Spustí prohlížeč — session scope (1x za celý test run)."""
-    import os
-    slow_mo = int(os.getenv("SLOW_MO", "0"))
-    browser = browser_type.launch(headless=settings.HEADLESS, slow_mo=slow_mo)
-    yield browser
-    browser.close()
+def client(base_url: str) -> Generator[httpx.Client, None, None]:
+    """Session-scoped HTTP client pointed at Juice Shop."""
+    with httpx.Client(base_url=base_url, timeout=settings.test_timeout) as c:
+        yield c
 
 
 @pytest.fixture()
-def page(browser: Browser, request: pytest.FixtureRequest):
-    """Vytvoří novou stránku pro každý test.
+def fresh_client(base_url: str) -> Generator[httpx.Client, None, None]:
+    """Function-scoped HTTP client for tests that need clean state."""
+    with httpx.Client(base_url=base_url, timeout=settings.test_timeout) as c:
+        yield c
 
-    Při selhání testu automaticky pořídí screenshot a uloží do Allure.
-    """
-    context = browser.new_context(
-        viewport={"width": 1280, "height": 720},
-        record_video_dir="test-results/videos",
+
+# ---------------------------------------------------------------------------
+# Authentication fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def admin_token(client: httpx.Client) -> str:
+    """Admin Bearer token (session-scoped, created once)."""
+    return get_auth_token(
+        client,
+        settings.test_admin_email,
+        settings.admin_password_plain,
     )
-    page = context.new_page()
-    yield page
-
-    # Teardown — screenshot při selhání
-    if request.node.rep_call and request.node.rep_call.failed:
-        screenshot = page.screenshot()
-        allure.attach(
-            screenshot,
-            name=f"failure-{request.node.name}",
-            attachment_type=allure.attachment_type.PNG,
-        )
-        logger.warning("Test FAILED: %s — screenshot uložen", request.node.name)
-
-    page.close()
-    context.close()
 
 
-@pytest.hookimpl(tryfirst=True, hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    """Hook pro uložení výsledku testu do request.node — pro screenshot on failure."""
-    import pluggy
+@pytest.fixture(scope="session")
+def admin_headers(admin_token: str) -> dict[str, str]:
+    """Authorization headers for admin user."""
+    return auth_headers(admin_token)
 
-    outcome: pluggy.Result = yield
-    report = outcome.get_result()
-    setattr(item, f"rep_{report.when}", report)
+
+@pytest.fixture()
+def test_user(fresh_client: httpx.Client) -> dict[str, str]:
+    """Create a disposable test user and return {email, password, token}."""
+    return create_test_user(fresh_client)
+
+
+@pytest.fixture()
+def second_test_user(fresh_client: httpx.Client) -> dict[str, str]:
+    """Create a second disposable test user for IDOR tests."""
+    return create_test_user(fresh_client, suffix="_victim")

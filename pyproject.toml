@@ -1,26 +1,47 @@
 [project]
-name = "qa-automation-showcase"
+name = "security-test-suite"
 version = "1.0.0"
-description = "QA automation portfolio — UI (Playwright) & API (requests) testy nad SauceDemo a Restful Booker"
+description = "Automated security test suite for OWASP Juice Shop (OWASP Top 10)"
 requires-python = ">=3.11"
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-markers = [
-    "smoke: Quick sanity checks — run first after every change",
-    "regression: Full regression suite",
-    "negative: Invalid input and error handling scenarios",
-    "api: REST API tests (Restful Booker)",
-    "ui: Browser UI tests (SauceDemo)",
-]
-addopts = "--strict-markers -v"
-
 [tool.ruff]
-line-length = 120
 target-version = "py311"
+line-length = 100
+src = ["tests", "utils", "config"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "S",    # flake8-bandit (security)
+    "T20",  # flake8-print
+    "SIM",  # flake8-simplify
+]
+ignore = [
+    "S101",  # assert is fine in tests
+    "S105",  # hardcoded passwords in test payloads are intentional
+    "S106",  # same — test payloads
+    "S107",  # same — test payloads
+]
 
-[tool.ruff.lint.isort]
-known-first-party = ["config", "pages", "utils"]
+[tool.ruff.lint.per-file-ignores]
+"utils/payloads.py" = ["S105", "S106"]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
