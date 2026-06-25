@@ -7,6 +7,22 @@
 
 Automated security test suite targeting [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) — a deliberately vulnerable web application. The suite validates defences against the OWASP Top 10 (2021) using **pytest**, **httpx**, and **Playwright**, all running against a Dockerised Juice Shop instance.
 
+**102 tests · 8 OWASP categories · API + UI · CI on every push**
+
+---
+
+## What this demonstrates
+
+| Skill | How it shows up |
+|---|---|
+| **Security testing mindset** | Attack-oriented tests: SQLi, XSS, JWT manipulation, IDOR, CORS, rate limiting |
+| **OWASP Top 10 coverage** | 8 of 10 categories mapped to specific test modules with markers |
+| **API security testing** | httpx + custom payloads against auth, access control, injection endpoints |
+| **UI security testing** | Playwright: DOM XSS, clickjacking, sensitive data exposure via browser |
+| **Test organisation** | Markers by vulnerability type (`sqli`, `xss`, `auth`, `idor`, `critical`) |
+| **CI/CD** | GitHub Actions: Docker Juice Shop service + weekly scheduled runs |
+| **Documentation** | OWASP coverage map, architecture decisions, guide for adding new test modules |
+
 ---
 
 ## Table of Contents
@@ -271,3 +287,10 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 ---
 
 > **Disclaimer:** This test suite is designed for **authorized security testing** against OWASP Juice Shop running in a local Docker container. Never use these tests against systems you do not own or have explicit permission to test.
+
+---
+
+## Author
+
+**Steve Rotrekl** — QA Automation Engineer
+[LinkedIn](https://linkedin.com/in/steve-rotrekl) · [GitHub](https://github.com/Srotrekl)
