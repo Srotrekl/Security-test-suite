@@ -15,6 +15,7 @@ import pytest
 from dotenv import load_dotenv
 
 from config.settings import get_settings
+from tests.known_findings import KNOWN_FINDINGS
 from utils.helpers import create_test_user, get_auth_token, auth_headers
 
 load_dotenv()
@@ -53,6 +54,28 @@ def pytest_configure(config: pytest.Config) -> None:
     if config.option.collectonly:
         return
     _wait_for_juice_shop(BASE_URL)
+
+
+# ---------------------------------------------------------------------------
+# Known findings
+# ---------------------------------------------------------------------------
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark known Juice Shop findings as strict expected failures.
+
+    Only assertion failures count as expected, so infrastructure errors still fail.
+    """
+    for item in items:
+        reason = KNOWN_FINDINGS.get(item.nodeid)
+        if reason:
+            item.add_marker(
+                pytest.mark.xfail(
+                    reason=reason,
+                    strict=True,
+                    raises=(AssertionError, pytest.fail.Exception),
+                )
+            )
 
 
 # ---------------------------------------------------------------------------

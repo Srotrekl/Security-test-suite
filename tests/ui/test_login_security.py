@@ -90,36 +90,23 @@ class TestLoginFormSecurity:
     def test_session_invalidated_after_logout(
         self, authenticated_page: Page, base_url: str
     ) -> None:
-        """After logout, navigating to a protected page should redirect to login.
+        """After logout the browser must not keep the session token.
 
-        If the session token is not invalidated server-side, the browser
-        can still access protected resources using cached credentials.
+        This checks client-side cleanup only. An anonymous user may still open
+        the basket page, so the URL alone does not prove anything.
         """
         page = authenticated_page
 
         # Click the account menu and logout
         page.locator("#navbarAccount").click()
-        logout_btn = page.locator(
-            "button[aria-label='Show the shopping cart']"
-        ).or_(page.locator("button", has_text="Logout"))
-        if logout_btn.is_visible(timeout=3000):
-            logout_btn.click()
-
+        page.locator("#navbarLogoutButton").click()
         page.wait_for_timeout(1000)
 
-        # Try to access a protected page
         page.goto(f"{base_url}/#/basket")
         page.wait_for_timeout(2000)
 
-        # Should be redirected to login
-        if "login" not in page.url and "basket" in page.url:
-            # Check if the page actually shows basket content
-            content = page.content()
-            if "Your Basket" in content or "Total Price" in content:
-                pytest.fail(
-                    "Protected page accessible after logout — "
-                    "session was not properly invalidated."
-                )
+        assert page.evaluate("() => localStorage.getItem('token')") is None
+        assert "token" not in [cookie["name"] for cookie in page.context.cookies()]
 
 
 @pytest.mark.ui

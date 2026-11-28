@@ -19,16 +19,13 @@ jobs:
 
     services:
       juice-shop:
-        image: bkimminich/juice-shop:latest
+        # Pinned: tests/known_findings.py describes this version.
+        # No health check: the image has no shell or curl. The wait step below does it.
+        image: bkimminich/juice-shop:v19.2.1
         ports:
           - 3000:3000
         env:
           NODE_ENV: unsafe
-        options: >-
-          --health-cmd "curl -f http://localhost:3000 || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -47,11 +44,8 @@ jobs:
 
       - name: Wait for Juice Shop
         run: |
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:3000/rest/admin/application-version && break
-            echo "Waiting for Juice Shop... ($i/30)"
-            sleep 2
-          done
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors \
+            http://localhost:3000/rest/admin/application-version
 
       - name: Run API tests
         env:
@@ -76,16 +70,13 @@ jobs:
 
     services:
       juice-shop:
-        image: bkimminich/juice-shop:latest
+        # Pinned: tests/known_findings.py describes this version.
+        # No health check: the image has no shell or curl. The wait step below does it.
+        image: bkimminich/juice-shop:v19.2.1
         ports:
           - 3000:3000
         env:
           NODE_ENV: unsafe
-        options: >-
-          --health-cmd "curl -f http://localhost:3000 || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -107,11 +98,8 @@ jobs:
 
       - name: Wait for Juice Shop
         run: |
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:3000/rest/admin/application-version && break
-            echo "Waiting for Juice Shop... ($i/30)"
-            sleep 2
-          done
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors \
+            http://localhost:3000/rest/admin/application-version
 
       - name: Run UI tests
         env:

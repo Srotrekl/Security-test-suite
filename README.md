@@ -5,9 +5,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![OWASP Top 10](https://img.shields.io/badge/OWASP-Top%2010%20(2021)-orange.svg)](https://owasp.org/Top10/)
 
-Automated security test suite targeting [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) — a deliberately vulnerable web application. The suite validates defences against the OWASP Top 10 (2021) using **pytest**, **httpx**, and **Playwright**, all running against a Dockerised Juice Shop instance.
+Automated security test suite targeting [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) — a deliberately vulnerable web application. The suite checks defences against the OWASP Top 10 (2021) using **pytest**, **httpx**, and **Playwright**, all running against a Dockerised Juice Shop instance.
 
-**102 tests · 8 OWASP categories · API + UI · CI on every push**
+**102 tests · 8 OWASP categories · API + UI · CI on push, pull request and weekly**
+
+Juice Shop is vulnerable on purpose, so many tests are expected to fail their assertion. Those known findings are listed in [tests/known_findings.py](tests/known_findings.py) and reported as `xfail`. A green run means the behaviour matches that list, not that the target is secure.
+
+---
+
+## Why I built this
+
+Many web security checks are repetitive and can be automated, but a tester first has to understand what a vulnerability looks like in requests and in the browser. I built this suite against OWASP Juice Shop, an intentionally vulnerable application, to learn that and to turn the checks into repeatable tests.
 
 ---
 
@@ -20,7 +28,7 @@ Automated security test suite targeting [OWASP Juice Shop](https://owasp.org/www
 | **API security testing** | httpx + custom payloads against auth, access control, injection endpoints |
 | **UI security testing** | Playwright: DOM XSS, clickjacking, sensitive data exposure via browser |
 | **Test organisation** | Markers by vulnerability type (`sqli`, `xss`, `auth`, `idor`, `critical`) |
-| **CI/CD** | GitHub Actions: Docker Juice Shop service + weekly scheduled runs |
+| **CI/CD** | GitHub Actions: pinned Juice Shop service container, weekly scheduled run |
 | **Documentation** | OWASP coverage map, architecture decisions, guide for adding new test modules |
 
 ---
@@ -137,6 +145,7 @@ security-test-suite/
 ├── reports/                    # Generated test reports (git-ignored)
 ├── tests/
 │   ├── conftest.py             # Shared fixtures (clients, auth, health checks)
+│   ├── known_findings.py       # Expected findings, applied as strict xfail
 │   ├── api/                    # API-level security tests
 │   │   ├── test_authentication.py   # A07 – JWT, brute force, weak passwords
 │   │   ├── test_cors.py             # A05 – CORS misconfiguration
@@ -224,13 +233,23 @@ pytest -n auto
 
 The GitHub Actions workflow (`.github/workflows/security-tests.yml`) runs on every push to `main`/`develop`, on pull requests, and weekly on Monday at 06:00 UTC.
 
-**Pipeline steps:**
-1. Start Juice Shop as a Docker service
-2. Install Python dependencies and Playwright browsers
-3. Run API security tests
-4. Run UI security tests (headless Chromium)
-5. Generate HTML report
-6. Upload report and failure screenshots as artifacts
+It has two independent jobs (API and UI). Each one:
+1. Starts Juice Shop `v19.2.1` as a service container
+2. Installs Python dependencies (the UI job also installs Chromium)
+3. Waits until Juice Shop responds
+4. Runs the tests and writes an HTML report
+5. Uploads the report as an artifact (the UI job also uploads failure screenshots)
+
+**Reading the result**
+
+| Outcome | Meaning |
+|---|---|
+| `passed` | The check holds |
+| `xfailed` | Known finding, still present |
+| `XPASS(strict)` (run fails) | A known finding disappeared, review `known_findings.py` |
+| `failed` | New finding, broken test or unavailable target |
+
+One test is skipped: Juice Shop has no server side logout endpoint, so token invalidation cannot be tested through the API.
 
 ---
 
@@ -238,7 +257,7 @@ The GitHub Actions workflow (`.github/workflows/security-tests.yml`) runs on eve
 
 After each test run, an HTML report is generated at `reports/report.html`. The report includes:
 
-- Test results grouped by OWASP category
+- Results per test, including expected failures with their reason
 - Pass/fail status with detailed assertion messages
 - Timing information for each test
 - Screenshots for failed UI tests (attached as artifacts in CI)
@@ -259,7 +278,7 @@ open reports/report.html
 | [pytest](https://docs.pytest.org/) | 8.3.x | Test framework |
 | [httpx](https://www.python-httpx.org/) | 0.28.x | HTTP client for API tests |
 | [Playwright](https://playwright.dev/python/) | 1.49.x | Browser automation for UI tests |
-| [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) | latest | Vulnerable test target |
+| [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) | 19.2.1 | Vulnerable test target |
 | [OWASP ZAP](https://www.zaproxy.org/) | stable | DAST baseline scanner |
 | [Docker Compose](https://docs.docker.com/compose/) | v2 | Service orchestration |
 | [PyJWT](https://pyjwt.readthedocs.io/) | 2.9.x | JWT token manipulation |
@@ -280,6 +299,23 @@ open reports/report.html
 
 ---
 
+## What I learned
+
+- A test can pass for the wrong reason. The JWT `alg=none` test queried an endpoint that only reads a cookie, so it passed although Juice Shop accepts unsigned tokens on protected endpoints.
+- Against a deliberately vulnerable target, failing assertions are expected. Marking known findings as strict `xfail` keeps CI readable and still fails the run when behaviour changes.
+- A container health check runs inside the container. The Juice Shop image has no shell or `curl`, so the check never succeeded and CI failed before any test ran.
+
+## How I built it
+
+This is a self-study project built with AI assistance (Claude Code). I designed the test scenarios, gave the instructions, and reviewed and verified the results.
+
+## What I'd improve next
+
+- Review the tests that only assert inside an `if status == 200` branch, so a wrong request cannot make them pass silently.
+- Replace string matching checks (secrets in JavaScript bundles, stored XSS) with checks that confirm the finding can be exploited.
+
+---
+
 ## License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
@@ -292,5 +328,5 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 ## Author
 
-**Steve Rotrekl** — QA Automation Engineer
+**Steve Rotrekl**, QA Tester
 [LinkedIn](https://linkedin.com/in/steve-rotrekl) · [GitHub](https://github.com/Srotrekl)

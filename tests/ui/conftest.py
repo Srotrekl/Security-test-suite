@@ -7,6 +7,7 @@ and automatic screenshot capture on test failure.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Generator
 
@@ -36,9 +37,18 @@ def browser() -> Generator[Browser, None, None]:
 
 
 @pytest.fixture()
-def context(browser: Browser) -> Generator[BrowserContext, None, None]:
-    """Create a fresh browser context per test (isolated cookies/storage)."""
+def context(browser: Browser, base_url: str) -> Generator[BrowserContext, None, None]:
+    """Create a fresh browser context per test (isolated cookies/storage).
+
+    The dismiss cookies stop the welcome and cookie dialogs from covering the page.
+    """
     ctx = browser.new_context(ignore_https_errors=True)
+    ctx.add_cookies(
+        [
+            {"name": name, "value": "dismiss", "url": base_url}
+            for name in ("welcomebanner_status", "cookieconsent_status")
+        ]
+    )
     yield ctx
     ctx.close()
 
@@ -102,7 +112,7 @@ def _screenshot_on_failure(request: pytest.FixtureRequest, page: Page) -> Genera
     yield
     if request.node.rep_call and request.node.rep_call.failed:
         SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
-        name = request.node.nodeid.replace("::", "_").replace("/", "_")
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", request.node.nodeid)[:150]
         page.screenshot(path=str(SCREENSHOT_DIR / f"{name}.png"))
 
 

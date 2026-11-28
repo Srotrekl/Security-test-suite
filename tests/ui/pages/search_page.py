@@ -34,10 +34,8 @@ class SearchPage:
     def search(self, query: str) -> None:
         """Type a query into the search bar and submit."""
         self.open_search()
-        search_input = self.page.locator("#mat-input-0")
-        # Fallback: try the generic search input if the ID-based one isn't found
-        if not search_input.is_visible(timeout=2000):
-            search_input = self.page.locator("input[aria-label='Search']")
+        # Scoped to the search bar component; the generated mat-input-N ids are not stable
+        search_input = self.page.locator("app-mat-search-bar input, mat-search-bar input")
         search_input.fill(query)
         search_input.press("Enter")
 
